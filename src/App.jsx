@@ -7,7 +7,6 @@ const REFRESH_MS = 30_000;
 const PAGE = 6; // rows per "show more"
 const MAX_FETCH = 100;
 const ALARM_MS = 5 * 60_000; // ring when the bus is this far away
-const FAV_KEY = 'bus-countdown:favourites';
 const RECENT_KEY = 'bus-countdown:recent';
 const RECENT_MAX = 6;
 
@@ -62,9 +61,7 @@ function saveList(key, list) {
     /* private mode etc. — the list just won't persist */
   }
 }
-const loadFavs = () => loadList(FAV_KEY);
 const lineOf = (r) => (r ? { id: r.id, name: r.name, color: r.color, textColor: r.textColor } : null);
-const saveFavs = (f) => saveList(FAV_KEY, f);
 
 function useNow(interval = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -134,7 +131,7 @@ function PickList({ items, onPick }) {
   );
 }
 
-function StopSearch({ onPick, favourites, recent, onPickFav, onClearRecent, onLocate }) {
+function StopSearch({ onPick, recent, onPickRecent, onClearRecent, onLocate }) {
   const t = useT();
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
@@ -212,20 +209,13 @@ function StopSearch({ onPick, favourites, recent, onPickFav, onClearRecent, onLo
       )}
       {q.trim() && results.length === 0 && <p className="muted pad">{t.noMatch(q)}</p>}
 
-      {!q.trim() && results.length === 0 && favourites.length > 0 && (
-        <>
-          <p className="label spaced">{t.saved}</p>
-          <PickList items={favourites} onPick={onPickFav} />
-        </>
-      )}
-
       {!q.trim() && results.length === 0 && recent.length > 0 && (
         <>
           <div className="label-row spaced">
             <p className="label">{t.recent}</p>
             <button className="link" onClick={onClearRecent}>{t.clear}</button>
           </div>
-          <PickList items={recent} onPick={onPickFav} />
+          <PickList items={recent} onPick={onPickRecent} />
         </>
       )}
     </section>
@@ -528,7 +518,7 @@ function HeroLine({ bus, now }) {
   );
 }
 
-function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, pins, setPins, realtime }) {
+function Board({ stop, route, to, setSel, onBack, pins, setPins, realtime }) {
   const t = useT();
   const now = useNow(1000);
   const [data, setData] = useState(null);
@@ -629,14 +619,6 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, pins, setPin
             <Arrow dir="left" size={24} weight={2.6} />
           </button>
           <h1 className="stop-name">{stop.name}</h1>
-          <button
-            className={`star ${isFav ? 'on' : ''}`}
-            onClick={toggleFav}
-            aria-label={isFav ? t.favRemove : t.favAdd}
-            title={isFav ? t.saved : t.save}
-          >
-            {isFav ? '★' : '☆'}
-          </button>
         </div>
 
         <p className="label">{t.bus}</p>
@@ -719,6 +701,13 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, pins, setPin
             </div>
             <div className={`count ${next.expected - now < 120_000 ? 'soon' : ''}`}>
               <span className="count-num">{cd.big}</span>
+              {/* minutes off schedule (live data only), between the countdown and "mín": (+3) late, (−1) early */}
+              {next.live && late !== 0 && (
+                <span className="count-at" title={late > 0 ? t.late(late) : t.early(-late)}>
+                  ({late > 0 ? '+' : '−'}
+                  {Math.abs(late)})
+                </span>
+              )}
               {cd.unit && <span className="count-unit">{cd.unit}</span>}
             </div>
             {armed && <p className="bell-note">{t.bellArmed}</p>}
@@ -727,9 +716,15 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, pins, setPin
             <p className={`hero-meta ${next.live ? '' : 'hero-meta-quiet'}`}>
               {next.live ? (
                 <>
-                  <span className="dot live" /> {t.live(clock(next.expected))}
-                  {late > 0 && ` · ${t.late(late)}`}
-                  {late < 0 && ` · ${t.early(-late)}`}
+                  <span className="dot live" />
+                  {/* with the route line showing (it already has the time), only the short version shows */}
+                  <span>
+                    <span className="meta-full">{t.live(clock(next.expected))}</span>
+                    <span className="meta-short">{t.liveTag[0].toUpperCase() + t.liveTag.slice(1)}</span>
+                    {late > 0 && ` · ${t.late(late)}`}
+                    {late < 0 && ` · ${t.early(-late)}`}
+                    {late === 0 && <span className="meta-short"> · {t.onTime}</span>}
+                  </span>
                 </>
               ) : (
                 <>
@@ -791,7 +786,6 @@ export default function App() {
   const [stop, setStop] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
-  const [favs, setFavs] = useState(loadFavs);
   const [pins, setPinsRaw] = useState(loadPins);
   const setPins = (list) => {
     setPinsRaw(list);
@@ -851,7 +845,6 @@ export default function App() {
         if (e.status === 404) {
           // e.g. a saved "Ártún" from before it was split into separate stops: drop it so it can be re-added
           const keep = (list) => list.filter((x) => x.stop !== sel.stop);
-          setFavs((f) => { const n = keep(f); saveFavs(n); return n; });
           setRecent((r) => { const n = keep(r); saveList(RECENT_KEY, n); return n; });
           setPinsRaw((ps) => { const n = keep(ps); savePins(n); return n; });
           setError(t.stopGone);
@@ -866,7 +859,6 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const favKey = (f) => `${f.stop}|${f.route || ''}|${f.to || ''}`;
 
   // Remember the last stops opened (one entry per stop, keeping the route/direction last picked there)
   useEffect(() => {
@@ -879,12 +871,6 @@ export default function App() {
       routeInfo: lineOf(stop.routes.find((r) => r.id === sel.route)),
       lines: stop.routes.map(lineOf),
     };
-    setFavs((prev) => {
-      if (!prev.some((f) => f.stop === entry.stop && !f.lines)) return prev;
-      const next = prev.map((f) => (f.stop === entry.stop && !f.lines ? { ...f, lines: entry.lines } : f));
-      saveFavs(next);
-      return next;
-    });
     setRecent((prev) => {
       const next = [entry, ...prev.filter((r) => r.stop !== entry.stop)].slice(0, RECENT_MAX);
       saveList(RECENT_KEY, next);
@@ -894,26 +880,6 @@ export default function App() {
   const clearRecent = () => {
     setRecent([]);
     saveList(RECENT_KEY, []);
-  };
-  // don't repeat something that's already in Saved
-  const recentShown = recent.filter((r) => !favs.some((f) => favKey(f) === favKey(r)));
-  const isFav = favs.some((f) => favKey(f) === favKey(sel));
-  const toggleFav = () => {
-    const next = isFav
-      ? favs.filter((f) => favKey(f) !== favKey(sel))
-      : [
-          {
-            stop: sel.stop,
-            route: sel.route || null,
-            to: sel.to || null,
-            stopName: stop.name,
-            routeInfo: lineOf(stop.routes.find((r) => r.id === sel.route)),
-            lines: stop.routes.map(lineOf),
-          },
-          ...favs,
-        ].slice(0, 12);
-    setFavs(next);
-    saveFavs(next);
   };
 
   return (
@@ -969,11 +935,10 @@ export default function App() {
             />
           )}
           <StopSearch
-            favourites={favs}
-            recent={recentShown}
+            recent={recent}
             onClearRecent={clearRecent}
             onPick={(key) => setSel({ stop: key, route: null, to: null })}
-            onPickFav={(f) => setSel({ stop: f.stop, route: f.route, to: f.to })}
+            onPickRecent={(f) => setSel({ stop: f.stop, route: f.route, to: f.to })}
             onLocate={setUserPos}
           />
           <Suspense fallback={null}>
@@ -989,8 +954,6 @@ export default function App() {
           to={sel.to}
           setSel={setSel}
           onBack={() => setSel({})}
-          isFav={isFav}
-          toggleFav={toggleFav}
           pins={pins}
           setPins={setPins}
           realtime={!!status?.realtime}

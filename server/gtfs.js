@@ -324,6 +324,11 @@ export function loadGtfs(dir) {
       return allStopsCache;
     },
 
+    /** Whether a trip id from the live feed is one this timetable knows. */
+    hasTrip(tripId) {
+      return tripIndex.has(tripId);
+    },
+
     nearestStops(lat, lon, limit = 8) {
       return [...groups.values()]
         .map((g) => ({ g, d: distanceM(lat, lon, g.lat, g.lon) }))

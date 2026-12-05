@@ -1,10 +1,11 @@
 // Timetable API for the bus countdown app. Uses only Node's built-in modules.
+import './env.js'; // first: loads settings from .env before anything reads them
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ensureGtfs, loadGtfs } from './gtfs.js';
-import { applyRealtime, realtimeEnabled } from './realtime.js';
+import { applyRealtime, realtimeEnabled, realtimeStatus } from './realtime.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
@@ -51,6 +52,8 @@ async function api(req, res, url) {
     return send(res, 200, {
       stops: gtfs.stopCount, routes: gtfs.routes.size, feedEnd: gtfs.feedEnd,
       realtime: realtimeEnabled(), sample: useSample,
+      // details of the live feed, to check the Swiftly setup: open /api/status in a browser
+      live: await realtimeStatus((id) => gtfs.hasTrip(id)),
     });
   }
 
@@ -76,7 +79,7 @@ async function api(req, res, url) {
     const raw = gtfs.upcoming(parts[2], { routeId: q.get('route') || undefined, limit });
     if (!raw) return send(res, 404, { error: 'Unknown stop' });
     const now = Date.now();
-    const arrivals = (await applyRealtime(raw))
+    const arrivals = (await applyRealtime(raw, (tripId, date) => gtfs.tripStops(tripId, date)))
       .filter((d) => d.expected >= now - 30_000)
       .sort((a, b) => a.expected - b.expected)
       .slice(0, limit);

@@ -34,13 +34,9 @@ export default function StopMap({ onPick, userPos, StopLine }) {
   const el = useRef(null);
   const mapRef = useRef(null); // { L, map, markers: Map(key -> marker), me }
   const [state, setState] = useState('idle'); // idle | loading | ready | failed
-  const [picked, setPicked] = useState(null); // { key, name, lines }
-  const pickRow = useRef(null);
-
-  // make sure the tapped stop's row below the map is on screen
-  useEffect(() => {
-    if (picked) pickRow.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [picked]);
+  // the map is built once, so its click handlers read the latest props/texts through refs
+  const latest = useRef({ onPick, userPos, t });
+  latest.current = { onPick, userPos, t };
 
   // Load Leaflet and the stop list once the map is close to the screen
   useEffect(() => {
@@ -111,7 +107,25 @@ export default function StopMap({ onPick, userPos, StopLine }) {
       if (cur) markers.get(cur)?.setRadius(rad + 3);
     });
     map.on('click', () => select(null));
-    mapRef.current = { L, map, markers, me: null, pickedKey: null };
+
+    // the bubble shown over a tapped stop; tapping it opens the stop
+    const popup = L.popup({
+      closeButton: false,
+      className: 'stop-blip',
+      maxWidth: 280,
+      minWidth: 120,
+      autoPanPaddingTopLeft: [56, 12], // keep clear of the +/− buttons in the top-left corner
+      autoPanPaddingBottomRight: [12, 12],
+    });
+    map.on('popupclose', (e) => {
+      if (e.popup !== popup) return;
+      const ref = mapRef.current;
+      if (!ref?.pickedKey) return;
+      ref.markers.get(ref.pickedKey)?.setStyle(STYLE).setRadius(radiusFor(map.getZoom()));
+      ref.pickedKey = null;
+      fadeAll();
+    });
+    mapRef.current = { L, map, markers, me: null, pickedKey: null, popup };
 
     // re-fade while panning/zooming, at most once per animation frame
     let queued = false;
@@ -151,9 +165,56 @@ export default function StopMap({ onPick, userPos, StopLine }) {
     const rad = radiusFor(ref.map.getZoom());
     if (ref.pickedKey) ref.markers.get(ref.pickedKey)?.setStyle(STYLE).setRadius(rad);
     ref.pickedKey = stop?.key ?? null;
-    if (stop) ref.markers.get(stop.key)?.setStyle(PICKED).setRadius(rad + 3).bringToFront();
+    if (!stop) {
+      ref.map.closePopup(ref.popup);
+      fadeAll();
+      return;
+    }
+    ref.markers.get(stop.key)?.setStyle(PICKED).setRadius(rad + 3).bringToFront();
     fadeAll(); // the previously picked dot gets its faded look back
-    setPicked(stop);
+    ref.popup.options.offset = [0, -(rad + 4)]; // tip just above the dot
+    ref.popup.setLatLng([stop.lat, stop.lon]).setContent(blip(stop)).openOn(ref.map);
+  }
+
+  /** The bubble's content: name, bus numbers (and distance after "Near me"), as one button. */
+  function blip(stop) {
+    const { t: tx, userPos: pos } = latest.current;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'blip';
+    btn.setAttribute('aria-label', `${tx.open}: ${stop.name}`);
+    const text = document.createElement('span');
+    text.className = 'blip-text';
+    const name = document.createElement('span');
+    name.className = 'blip-name';
+    name.textContent = stop.name;
+    text.appendChild(name);
+    const lines = document.createElement('span');
+    lines.className = 'blip-lines';
+    for (const l of stop.lines.slice(0, 8)) {
+      const b = document.createElement('span');
+      b.className = 'badge badge-xs';
+      b.textContent = l.name;
+      if (l.color) b.style.cssText = `background:${l.color};color:${l.textColor || '#fff'}`;
+      lines.appendChild(b);
+    }
+    if (stop.lines.length > 8) {
+      const more = document.createElement('span');
+      more.className = 'lines-more';
+      more.textContent = `+${stop.lines.length - 8}`;
+      lines.appendChild(more);
+    }
+    if (pos) {
+      const d = document.createElement('span');
+      d.className = 'blip-dist';
+      d.textContent = `${metres(pos, stop)} m`;
+      lines.appendChild(d);
+    }
+    text.appendChild(lines);
+    btn.appendChild(text);
+    btn.insertAdjacentHTML('beforeend', '<svg class="blip-go" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+    btn.addEventListener('click', () => latest.current.onPick(stop.key));
+    return btn;
   }
 
   function showMe(pos) {
@@ -182,19 +243,7 @@ export default function StopMap({ onPick, userPos, StopLine }) {
           <div className="map-overlay">{state === 'failed' ? t.mapFailed : t.mapLoading}</div>
         )}
       </div>
-      {picked ? (
-        // same row as the search / nearby results; tap to open the stop
-        <ul className="list map-pick" ref={pickRow}>
-          <li>
-            <button className="list-item" onClick={() => onPick(picked.key)}>
-              <StopLine name={picked.name} lines={picked.lines} />
-              {userPos && <span className="muted dist">{metres(userPos, picked)} m</span>}
-            </button>
-          </li>
-        </ul>
-      ) : (
-        state === 'ready' && <p className="map-hint muted">{t.mapHint}</p>
-      )}
+      {state === 'ready' && <p className="map-hint muted">{t.mapHint}</p>}
     </section>
   );
 }

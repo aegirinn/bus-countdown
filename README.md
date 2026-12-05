@@ -68,18 +68,27 @@ API:
 
 Platforms with the same name (one per side of the street) are treated as one stop, and you pick the direction with the "Towards" chips. Buses that terminate at the chosen stop are left out, since you can't board them. Trips after midnight (GTFS times like `24:30:00`) and holiday exceptions in `calendar_dates.txt` are handled.
 
-## Live times (optional)
+## Live times (Swiftly)
 
-By default the countdown uses **scheduled** times. Strætó's real-time data is not public; you have to apply to them for access (see straeto.is → About → Open data). If you get a GTFS-Realtime *TripUpdates* feed:
+Strætó publishes its live bus data through Swiftly. With a Swiftly API key, the countdowns use live predictions: "Rauntími · 3 mín. seinn", the bus on the card's route line moves by live data, and cancelled trips disappear.
 
-```bash
-npm install gtfs-realtime-bindings
-STRAETO_RT_URL="https://…" npm run dev
-# if the feed needs a key in a header:
-STRAETO_RT_HEADER='{"Authorization":"Bearer …"}' STRAETO_RT_URL="https://…" npm run dev
+**On your computer:** create a file named `.env` in the project folder (next to `package.json`):
+
+```
+STRAETO_RT_URL=https://api.goswift.ly/real-time/<agency>/gtfs-rt-trip-updates
+STRAETO_RT_KEY=your-swiftly-api-key
 ```
 
-The app then shows "Live · expected 08:14 · 3 min late" and drops cancelled trips. If Strætó gives you a different format (historically they've used an XML bus-location feed), `server/realtime.js` is the one file to adapt: it just needs to return an expected time per trip and stop.
+`<agency>` is Strætó's name in Swiftly's addresses, as given with your key. `.env` is in `.gitignore`, so the key never ends up on GitHub.
+
+**On Render:** add the same two names and values under your service → **Environment**, then save (Render restarts the service).
+
+**Check that it works:** open `/api/status` (e.g. http://localhost:3001/api/status, or your Render address + `/api/status`). Under `live`:
+- `ok: true` and `trips` above 0: the feed works.
+- `error: "HTTP 401 (check STRAETO_RT_KEY)"`: the key is wrong or missing.
+- `matchingTimetable` should be close to `trips`. If it's 0, the feed's trip ids don't match Strætó's timetable file, and nothing will show as live.
+
+The server downloads the feed only when someone asks for bus times, at most every 30 seconds (Swiftly's guideline).
 
 Other GTFS feeds work too: `GTFS_URL=https://…/gtfs.zip npm run dev`.
 
