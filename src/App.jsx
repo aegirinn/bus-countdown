@@ -232,7 +232,153 @@ function StopSearch({ onPick, favourites, recent, onPickFav, onClearRecent, onLo
   );
 }
 
-function Chips({ options, value, onChange, render }) {
+// ---------- pinned stop (start screen) ----------
+const PINS_KEY = 'bus-countdown:pins';
+const OLD_PIN_KEY = 'bus-countdown:pinned'; // the earlier single pinned stop
+const MAX_PINS = 8;
+const pinKey = (p) => `${p.stop}|${p.route || ''}|${p.to || ''}`;
+function loadPins() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PINS_KEY));
+    if (Array.isArray(list)) return list;
+    const old = JSON.parse(localStorage.getItem(OLD_PIN_KEY)); // carry over a pin made before this change
+    return old ? [old] : [];
+  } catch {
+    return [];
+  }
+}
+function savePins(list) {
+  try {
+    localStorage.setItem(PINS_KEY, JSON.stringify(list));
+    localStorage.removeItem(OLD_PIN_KEY);
+  } catch {
+    /* storage blocked: pins last until the page is closed */
+  }
+}
+
+function PinIcon({ filled, size = 20 }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M9 3h6l-1 6 4 4H6l4-4-1-6Z" />
+      <path d="M12 13v8" fill="none" />
+    </svg>
+  );
+}
+
+/** One pinned line on the start screen, on a single row: route, stop → direction, countdown. */
+function PinRow({ pin, onOpen, onUnpin, onGone }) {
+  const t = useT();
+  const now = useNow(1000);
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .arrivals(pin.stop, pin.route, 12)
+        .then((r) => alive && setData(r))
+        .catch((e) => alive && e.status === 404 && onGone());
+    load();
+    const id = setInterval(load, REFRESH_MS);
+    const onVis = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [pin.stop, pin.route]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const next = (data?.arrivals || []).find((a) => (!pin.to || a.headsign === pin.to) && a.expected > now - 15_000);
+  const line = pin.routeInfo || (next && (pin.lines || []).find((l) => l.id === next.routeId));
+  const cd = next && countdown(next.expected - now, t);
+  const label = `${pin.stopName}${pin.to ? ` → ${pin.to}` : ''}`;
+
+  return (
+    <li className="pin-row">
+      <button className="pin-open" onClick={onOpen} aria-label={label}>
+        {line ? <RouteBadge route={line} size="sm" /> : <span className="badge badge-sm">?</span>}
+        <span className="pin-where">
+          <span className="pin-stop">{pin.stopName}</span>
+          {pin.to && (
+            <span className="pin-to">
+              <Arrow size={14} weight={2.6} />
+              {pin.to}
+            </span>
+          )}
+        </span>
+        <span className="pin-count">
+          {!data ? '…' : next ? (
+            <>
+              <span className="pin-num">{cd.big}</span>
+              {cd.unit && <span className="pin-unit">{cd.unit}</span>}
+            </>
+          ) : (
+            <span className="pin-none">{t.noneToday}</span>
+          )}
+        </span>
+      </button>
+      <button className="pin-unpin" onClick={onUnpin} aria-label={`${t.unpin}: ${label}`} title={t.unpin}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+      </button>
+    </li>
+  );
+}
+
+/** The pinned lines on the start screen, one row each. */
+function PinnedLines({ pins, onOpen, onUnpin, onGone }) {
+  const t = useT();
+  return (
+    <section className="pin-card" aria-label={t.pinned}>
+      <p className="pin-label"><PinIcon filled size={15} /> {t.pinned}</p>
+      <ul className="pin-list">
+        {pins.map((p) => (
+          <PinRow key={pinKey(p)} pin={p} onOpen={() => onOpen(p)} onUnpin={() => onUnpin(p)} onGone={() => onGone(p)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ---------- light / dark ----------
+const THEME_KEY = 'bus-countdown:theme';
+const systemTheme = () => (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+function savedTheme() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === 'dark' || v === 'light' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="12" cy="12" r="4.6" />
+      <path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.85 1.85M17.35 17.35l1.85 1.85M4.8 19.2l1.85-1.85M17.35 6.65l1.85-1.85" />
+    </svg>
+  );
+}
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z" />
+    </svg>
+  );
+}
+
+/** A drawn arrow: easier to read than the ← → characters, and the same weight in every font. */
+function Arrow({ dir = 'right', size = 22, weight = 2.6 }) {
+  const d = dir === 'left' ? 'M19 12H5M11 6l-6 6 6 6' : 'M5 12h14M13 6l6 6-6 6';
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="arrow">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Chips({ options, value, onChange, render, chipProps }) {
   return (
     <div className="chips" role="radiogroup">
       {options.map((o) => (
@@ -240,7 +386,8 @@ function Chips({ options, value, onChange, render }) {
           key={o.value ?? 'all'}
           role="radio"
           aria-checked={value === o.value}
-          className={`chip ${value === o.value ? 'on' : ''}`}
+          className={`chip ${value === o.value ? 'on' : ''} ${chipProps?.(o)?.className ?? ''}`}
+          style={chipProps?.(o)?.style}
           onClick={() => onChange(o.value)}
         >
           {render ? render(o) : o.label}
@@ -257,27 +404,9 @@ const tripCache = new Map(); // `${tripId}|${date}` -> stops
 /** The stops the next bus makes, as a horizontal line: passed stops faded, this stop highlighted. */
 function RouteStops({ bus, route, onOpenStop }) {
   const t = useT();
-  const [stops, setStops] = useState(() => tripCache.get(`${bus.tripId}|${bus.serviceDate}`) || null);
+  const stops = useTripStops(bus);
   const scroller = useRef(null);
   const here = useRef(null);
-  const cacheKey = `${bus.tripId}|${bus.serviceDate}`;
-
-  useEffect(() => {
-    let alive = true;
-    const hit = tripCache.get(cacheKey);
-    if (hit) return setStops(hit);
-    setStops(null);
-    api
-      .trip(bus.tripId, bus.serviceDate)
-      .then((r) => {
-        tripCache.set(cacheKey, r.stops);
-        if (alive) setStops(r.stops);
-      })
-      .catch(() => alive && setStops([]));
-    return () => {
-      alive = false;
-    };
-  }, [cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // which entry is "your" stop: same platform and same time as the departure shown in the counter
   const hereIdx = stops ? Math.max(0, stops.findIndex((s) => s.stopId === bus.stopId && s.time === bus.scheduled)) : -1;
@@ -319,7 +448,87 @@ function RouteStops({ bus, route, onOpenStop }) {
   );
 }
 
-function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) {
+/** Fetches (and caches) every stop a trip makes. */
+function useTripStops(bus) {
+  const key = bus ? `${bus.tripId}|${bus.serviceDate}` : null;
+  const [stops, setStops] = useState(() => (key && tripCache.get(key)) || null);
+  useEffect(() => {
+    if (!key) return setStops(null);
+    const hit = tripCache.get(key);
+    if (hit) return setStops(hit);
+    let alive = true;
+    setStops(null);
+    api
+      .trip(bus.tripId, bus.serviceDate)
+      .then((r) => {
+        tripCache.set(key, r.stops);
+        if (alive) setStops(r.stops);
+      })
+      .catch(() => alive && setStops([]));
+    return () => {
+      alive = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return stops;
+}
+
+const LINE_BACK = 3; // stops shown before yours on the card's line
+
+/**
+ * The line along the bottom of the countdown card: a few stops before yours, your stop at the end,
+ * and the bus where the timetable (or live data) says it is now. Returns null when it can't be drawn.
+ */
+function HeroLine({ bus, now }) {
+  const t = useT();
+  const stops = useTripStops(bus);
+  if (!stops || stops.length < 2) return null;
+  const here = stops.findIndex((s) => s.stopId === bus.stopId && s.time === bus.scheduled);
+  if (here < 1) return null; // the trip starts here: nothing to draw before your stop
+
+  const delay = bus.live ? bus.expected - bus.scheduled : 0;
+  const at = (i) => stops[i].time + delay;
+  // the last stop the bus has reached by now (-1 = it hasn't set off yet)
+  let reached = -1;
+  for (let i = 0; i <= here; i++) if (at(i) <= now) reached = i;
+  const notStarted = reached === -1;
+
+  const first = Math.max(0, Math.min(here - LINE_BACK, reached));
+  const span = here - first;
+  const pos = (i) => ((i - first) / span) * 100;
+
+  // where the bus is, as a % along the line
+  let busPct;
+  if (notStarted || reached < first) busPct = 0;
+  else if (reached >= here) busPct = 100;
+  else {
+    const f = Math.min(1, Math.max(0, (now - at(reached)) / Math.max(1, at(reached + 1) - at(reached))));
+    busPct = pos(reached) + f * (pos(reached + 1) - pos(reached));
+  }
+
+  const dots = [];
+  for (let i = first; i < here; i++) dots.push(i);
+
+  return (
+    <div className="hero-line">
+      <div className="hl-track">
+        <span className="hl-base" />
+        <span className="hl-fill" style={{ width: `${busPct}%` }} />
+        {dots.map((i) => (
+          <span key={i} className="hl-stop" style={{ left: `${pos(i)}%` }} />
+        ))}
+        <span className="hl-bus" style={{ left: `${busPct}%` }} />
+        <span className="hl-here" style={{ left: '100%' }} />
+      </div>
+      <div className="hl-labels">
+        <span className="hl-from">{stops[first].name}</span>
+        <span className="hl-status">{notStarted ? t.busStarts(clock(at(0))) : t.busOnWay}</span>
+        <span className="hl-you">{t.youAt(clock(bus.expected))}</span>
+      </div>
+    </div>
+  );
+}
+
+function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, pins, setPins, realtime }) {
   const t = useT();
   const now = useNow(1000);
   const [data, setData] = useState(null);
@@ -392,6 +601,23 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
   };
   const rangForNext = alarm?.rung && next && alarm.id === idOf(next);
 
+  // pinning: the line of the bus shown in the card, at this stop. When that line runs both ways
+  // here, the pin keeps this bus's direction, so the start screen shows the right one.
+  const pinFor = (bus) => {
+    if (!bus) return null;
+    const r = routesById[bus.routeId];
+    const dir = to || ((r?.headsigns?.length ?? 0) > 1 ? bus.headsign : null);
+    return { stop: stop.key, route: bus.routeId, to: dir || null, stopName: stop.name, routeInfo: lineOf(r), lines: stop.routes.map(lineOf) };
+  };
+  const nextPin = pinFor(next);
+  const isPinned = !!nextPin && pins.some((p) => pinKey(p) === pinKey(nextPin));
+  const togglePin = () => {
+    if (!nextPin) return;
+    const k = pinKey(nextPin);
+    const list = isPinned ? pins.filter((p) => pinKey(p) !== k) : [...pins.filter((p) => pinKey(p) !== k), nextPin].slice(-MAX_PINS);
+    setPins(list);
+  };
+
   const cd = next && countdown(next.expected - now, t);
   const late = next && next.live ? Math.round((next.expected - next.scheduled) / 60_000) : 0;
 
@@ -399,7 +625,9 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
     <>
       <section className="panel">
         <div className="stop-head">
-          <button className="back" onClick={onBack} aria-label={t.back}>←</button>
+          <button className="back" onClick={onBack} aria-label={t.back}>
+            <Arrow dir="left" size={24} weight={2.6} />
+          </button>
           <h1 className="stop-name">{stop.name}</h1>
           <button
             className={`star ${isFav ? 'on' : ''}`}
@@ -416,7 +644,13 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
           value={route || null}
           onChange={(v) => setSel({ stop: stop.key, route: v, to: null })}
           options={[{ value: null, label: t.any }, ...stop.routes.map((r) => ({ value: r.id, r }))]}
-          render={(o) => (o.r ? <RouteBadge route={o.r} size="sm" /> : o.label)}
+          render={(o) => (o.r ? o.r.name : o.label)}
+          chipProps={(o) =>
+            o.r && {
+              className: 'chip-route',
+              style: o.r.color ? { '--route': o.r.color, '--route-ink': o.r.textColor || '#ffffff' } : undefined,
+            }
+          }
         />
 
         {routeInfo && routeInfo.headsigns.length > 1 && (
@@ -447,8 +681,23 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
           <>
             <div className="hero-top">
               <RouteBadge route={routesById[next.routeId]} size="lg" />
-              <span className="hero-dest">{t.to(next.headsign || '—')}</span>
-              {next.platform && <span className="plat plat-lg">{t.platform(next.platform)}</span>}
+              <span className="hero-where">
+                <span className="hero-dest">
+                  <Arrow size={22} weight={2.8} />
+                  {next.headsign || '—'}
+                </span>
+                {next.platform && <span className="plat plat-lg">{t.platform(next.platform)}</span>}
+              </span>
+              <div className="hero-actions">
+              <button
+                className={`card-btn ${isPinned ? 'on' : ''}`}
+                onClick={togglePin}
+                aria-pressed={isPinned}
+                aria-label={isPinned ? t.unpin : t.pin}
+                title={isPinned ? t.unpin : t.pin}
+              >
+                <PinIcon filled={isPinned} size={20} />
+              </button>
               <button
                 className={`bell ${armed ? 'on' : ''}`}
                 onClick={toggleAlarm}
@@ -466,6 +715,7 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
                   />
                 </svg>
               </button>
+              </div>
             </div>
             <div className={`count ${next.expected - now < 120_000 ? 'soon' : ''}`}>
               <span className="count-num">{cd.big}</span>
@@ -473,7 +723,8 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
             </div>
             {armed && <p className="bell-note">{t.bellArmed}</p>}
             {rangForNext && <p className="bell-note">{t.bellRang}</p>}
-            <p className="hero-meta">
+            <HeroLine bus={next} now={now} />
+            <p className={`hero-meta ${next.live ? '' : 'hero-meta-quiet'}`}>
               {next.live ? (
                 <>
                   <span className="dot live" /> {t.live(clock(next.expected))}
@@ -504,6 +755,7 @@ function Board({ stop, route, to, setSel, onBack, isFav, toggleFav, realtime }) 
           <ul className="list later">
             {later.slice(pageNow * PAGE, pageNow * PAGE + PAGE).map((a) => (
               <li key={`${a.tripId}|${a.serviceDate}`} className="later-row">
+                <span className="tl-dot" style={routesById[a.routeId]?.color ? { '--route': routesById[a.routeId].color } : undefined} />
                 <RouteBadge route={routesById[a.routeId]} size="sm" />
                 <span className="later-dest">
                   {a.headsign}
@@ -540,9 +792,34 @@ export default function App() {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [favs, setFavs] = useState(loadFavs);
+  const [pins, setPinsRaw] = useState(loadPins);
+  const setPins = (list) => {
+    setPinsRaw(list);
+    savePins(list);
+  };
   const [recent, setRecent] = useState(() => loadList(RECENT_KEY));
   const [userPos, setUserPos] = useState(null);
   const [lang, setLangRaw] = useState(loadLang);
+
+  // light/dark: a saved choice wins; otherwise follow the phone's setting (and its changes)
+  const [theme, setTheme] = useState(() => savedTheme() || systemTheme());
+  useEffect(() => {
+    if (savedTheme()) return;
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const onChange = () => !savedTheme() && setTheme(systemTheme());
+    mq?.addEventListener?.('change', onChange);
+    return () => mq?.removeEventListener?.('change', onChange);
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* storage blocked: the choice lasts until the page is closed */
+    }
+    setTheme(next);
+  };
   const t = STRINGS[lang];
   const setLang = (code) => {
     setLangRaw(code);
@@ -576,6 +853,7 @@ export default function App() {
           const keep = (list) => list.filter((x) => x.stop !== sel.stop);
           setFavs((f) => { const n = keep(f); saveFavs(n); return n; });
           setRecent((r) => { const n = keep(r); saveList(RECENT_KEY, n); return n; });
+          setPinsRaw((ps) => { const n = keep(ps); savePins(n); return n; });
           setError(t.stopGone);
         } else setError(e.message);
         setSel({});
@@ -643,7 +921,7 @@ export default function App() {
     <div className="app">
       <header className="top">
         <span className="logo" aria-hidden>
-          <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="15" rx="4" fill="currentColor" /><rect x="6" y="6" width="12" height="5" rx="1.5" fill="var(--bg)" /><circle cx="8" cy="20" r="2" fill="currentColor" /><circle cx="16" cy="20" r="2" fill="currentColor" /></svg>
+          <img src="/favicon.svg" width="40" height="40" alt="" />
         </span>
         <span className="brand">{t.brand}</span>
         {status?.sample && <span className="tag">{t.sampleData}</span>}
@@ -663,12 +941,33 @@ export default function App() {
             </button>
           ))}
         </div>
+        <button
+          className="theme-btn"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? t.toLight : t.toDark}
+          title={theme === 'dark' ? t.toLight : t.toDark}
+        >
+          {/* the key restarts the little turn animation each time the icon changes */}
+          <span key={theme} className="theme-icon">{theme === 'dark' ? <MoonIcon /> : <SunIcon />}</span>
+        </button>
       </header>
+      <div className="top-line" aria-hidden="true" />
 
       {error && !stop && <p className="error panel">{error}</p>}
 
       {!sel.stop && (
         <>
+          {pins.length > 0 && (
+            <PinnedLines
+              pins={pins}
+              onOpen={(p) => setSel({ stop: p.stop, route: p.route, to: p.to })}
+              onUnpin={(p) => setPins(pins.filter((x) => pinKey(x) !== pinKey(p)))}
+              onGone={(p) => {
+                setPins(pins.filter((x) => x.stop !== p.stop));
+                setError(t.stopGone);
+              }}
+            />
+          )}
           <StopSearch
             favourites={favs}
             recent={recentShown}
@@ -692,6 +991,8 @@ export default function App() {
           onBack={() => setSel({})}
           isFav={isFav}
           toggleFav={toggleFav}
+          pins={pins}
+          setPins={setPins}
           realtime={!!status?.realtime}
         />
       )}

@@ -7,8 +7,8 @@ import { useT } from './i18n.js';
 const CAPITAL = [64.128, -21.88]; // Reykjavík capital area
 const START_ZOOM = 12;
 const radiusFor = (z) => (z <= 10 ? 2.5 : z <= 11 ? 3.5 : z <= 12 ? 4.5 : z <= 13 ? 5.5 : z <= 14 ? 6.5 : 8);
-const STYLE = { color: '#1a1400', weight: 1.5, fillColor: '#f2b705', fillOpacity: 1 };
-const PICKED = { color: '#1a1400', weight: 3, fillColor: '#ffffff', fillOpacity: 1, opacity: 1 };
+const STYLE = { color: '#333333', weight: 1.5, fillColor: '#f2b705', fillOpacity: 1 };
+const PICKED = { color: '#333333', weight: 3, fillColor: '#ffffff', fillOpacity: 1, opacity: 1 };
 
 // Dots fade toward the edges of the map: solid in the middle, faint at the rim.
 // r is the distance from the centre, where 1 = the middle of an edge.

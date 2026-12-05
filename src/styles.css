@@ -1,18 +1,19 @@
 :root {
   --bg: #f4f1ea;
   --panel: #ffffff;
-  --ink: #17181c;
+  --ink: #333333; /* softer than black, for text and drawings */
   --muted: #6b6a66;
   --line: #e4dfd4;
   --accent: #f2b705;
-  --accent-ink: #1a1400;
+  --accent-ink: #333333;
   --soon: #d9480f;
   --live: #2f9e44;
   --radius: 18px;
   color-scheme: light;
 }
+/* dark: when the phone is dark (unless light was picked in the app), or when dark was picked */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f1013;
     --panel: #18191e;
     --ink: #f1efe9;
@@ -24,22 +25,35 @@
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #0f1013;
+  --panel: #18191e;
+  --ink: #f1efe9;
+  --muted: #9a988f;
+  --line: #2a2b31;
+  --accent: #ffc928;
+  --soon: #ff8a4c;
+  --live: #51cf66;
+  color-scheme: dark;
+}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.45 Outfit, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 
 .app { max-width: 520px; margin: 0 auto; padding: 16px 16px 48px; }
 
-.top { display: flex; align-items: center; gap: 10px; padding: 6px 4px 18px; }
-.logo { color: var(--accent); display: grid; }
-.brand { font-weight: 700; letter-spacing: -0.01em; font-size: 18px; }
+.top { display: flex; align-items: center; gap: 12px; padding: 6px 4px 12px; }
+.logo { display: grid; }
+.logo img { display: block; }
+.brand { font-weight: 700; letter-spacing: -0.01em; font-size: 23px; white-space: nowrap; }
+.top-line { height: 3px; border-radius: 2px; background: var(--line); margin: 0 4px 16px; }
 .tag {
   font-size: 12px; padding: 3px 9px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted);
@@ -84,7 +98,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .stop-head { display: flex; align-items: center; gap: 8px; margin: -4px 0 14px; }
 .stop-name { font-size: 24px; margin: 0; letter-spacing: -0.02em; flex: 1; }
-.back, .star { background: none; border: 0; font-size: 22px; width: 40px; height: 40px; border-radius: 10px; }
+.back, .star { background: none; border: 0; font-size: 22px; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; }
+.arrow { display: block; flex: none; }
 .back:hover, .star:hover { background: var(--bg); }
 .star.on { color: var(--accent); }
 
@@ -95,6 +110,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .chip:has(.badge) { padding: 4px; }
 .chip.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.chip-route {
+  justify-content: center; min-width: 44px; padding: 4px 12px; border: 0;
+  background: var(--route, var(--ink)); color: var(--route-ink, var(--bg));
+  font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums;
+}
+.chip-route.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
 
 .hero {
   background: var(--accent); color: var(--accent-ink); border-radius: calc(var(--radius) + 4px);
@@ -103,25 +124,59 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .hero .muted, .hero .error { color: var(--accent-ink); opacity: 0.75; }
 .hero-top { display: flex; align-items: center; gap: 12px; }
-.hero-top { flex-wrap: wrap; }
-.hero-dest { font-size: 20px; font-weight: 600; }
+.hero-top { flex-wrap: nowrap; }
+/* destination with the platform label under it, so the row never wraps */
+.hero-where { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; flex: 1; min-width: 0; }
+.hero-where .hero-dest { max-width: 100%; }
+/* a route colour close to the card's yellow would vanish without an edge */
+.hero .badge, .pin-card .badge { box-shadow: inset 0 0 0 2px rgba(51, 51, 51, 0.22); }
+.hero-dest { font-size: 20px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plat { color: var(--muted); }
 .plat-lg {
-  margin-left: auto; font-size: 14px; font-weight: 700; color: var(--accent-ink);
-  border: 2px solid currentColor; border-radius: 8px; padding: 2px 8px;
+  font-size: 13px; font-weight: 700; color: var(--accent-ink);
+  border: 2px solid currentColor; border-radius: 7px; padding: 0 7px; line-height: 1.5;
 }
-.count { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
-.count-num { font-size: clamp(64px, 22vw, 104px); font-weight: 800; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
-.count-unit { font-size: 24px; font-weight: 700; }
+.count { display: flex; align-items: baseline; gap: 10px; margin: 22px 0; }
+/* the number's box is trimmed to the top and bottom of the digits, so the space above and below it
+   is set by the margins on .count alone */
+.count-num {
+  font-size: clamp(64px, 22vw, 96px); font-weight: 700; letter-spacing: -0.03em; line-height: 1;
+  font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic;
+}
+.count-unit { font-size: 24px; font-weight: 600; line-height: 1; text-box: trim-both cap alphabetic; }
 .count.soon .count-num { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .count.soon .count-num { animation: none; } }
 .hero-meta { margin: 6px 0 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+/* the route line already shows the time; only live info needs its own line */
+.hero-line + .hero-meta-quiet { display: none; }
+
+/* the route line in the card: a few stops before yours, with the bus on it */
+.hero-line { margin-top: 2px; }
+.hl-track { position: relative; height: 22px; margin: 0 10px; }
+.hl-base, .hl-fill { position: absolute; top: 9px; left: 0; height: 4px; border-radius: 2px; background: var(--accent-ink); }
+.hl-base { right: 0; opacity: 0.22; }
+.hl-stop, .hl-bus, .hl-here { position: absolute; top: 11px; transform: translate(-50%, -50%); }
+.hl-stop { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--accent-ink); background: var(--accent); }
+.hl-bus { width: 22px; height: 16px; border-radius: 4px; background: var(--accent-ink); transition: left 1s linear; }
+.hl-here { width: 20px; height: 20px; border-radius: 50%; background: var(--accent-ink); box-shadow: inset 0 0 0 6px var(--accent-ink), inset 0 0 0 10px var(--accent); }
+.hl-labels { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: 6px; font-size: 13px; }
+.hl-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-status { opacity: 0.8; text-align: center; }
+.hl-you { font-weight: 600; text-align: right; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.5; display: inline-block; }
 .dot.live { background: var(--live); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 30%, transparent); }
 
+.list.later { position: relative; }
+.list.later::before {
+  content: ''; position: absolute; left: 8px; top: 24px; bottom: 24px; width: 3px; border-radius: 2px; background: var(--line);
+}
+.tl-dot {
+  position: relative; width: 19px; height: 19px; border-radius: 50%;
+  border: 3px solid var(--route, var(--muted)); background: var(--panel);
+}
 .later-row {
-  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 12px;
   padding: 10px 2px; border-top: 1px solid var(--line);
 }
 .later-row:first-child { border-top: 0; }
@@ -151,7 +206,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 50%; border: 2px solid currentColor; background: none; color: var(--accent-ink);
   opacity: 0.7; margin-left: auto;
 }
-.plat-lg + .bell { margin-left: 8px; }
+/* pin + bell, side by side at the right of the card's top row */
+.hero-actions { display: flex; gap: 8px; margin-left: auto; flex: none; }
+.hero-actions .bell { margin-left: 0; }
+.card-btn {
+  width: 40px; height: 40px; display: grid; place-items: center; flex: none; padding: 0;
+  border-radius: 50%; border: 2px solid currentColor; background: none; color: var(--accent-ink); opacity: 0.7;
+}
+.card-btn:hover { opacity: 1; }
+.card-btn.on { opacity: 1; background: var(--accent-ink); color: var(--accent); }
 .bell:hover { opacity: 1; }
 .bell.on { opacity: 1; background: var(--accent-ink); color: var(--accent); }
 .bell.on svg { animation: swing 2.4s ease-in-out infinite; transform-origin: 50% 15%; }
@@ -219,10 +282,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .map .leaflet-bar a { color: var(--ink); }
 @media (prefers-color-scheme: dark) {
   /* OpenStreetMap has no dark style, so darken the map images instead */
-  .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
-  .map .leaflet-bar a, .map .leaflet-control-attribution { background: var(--panel); color: var(--ink); }
-  .map .leaflet-control-attribution a { color: var(--muted); }
+  :root:not([data-theme="light"]) .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+  :root:not([data-theme="light"]) .map .leaflet-bar a, :root:not([data-theme="light"]) .map .leaflet-control-attribution { background: var(--panel); color: var(--ink); }
+  :root:not([data-theme="light"]) .map .leaflet-control-attribution a { color: var(--muted); }
 }
+:root[data-theme="dark"] .map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+:root[data-theme="dark"] .map .leaflet-bar a, :root[data-theme="dark"] .map .leaflet-control-attribution { background: var(--panel); color: var(--ink); }
+:root[data-theme="dark"] .map .leaflet-control-attribution a { color: var(--muted); }
 
 .more {
   width: 100%; margin-top: 6px; padding: 10px; display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -230,3 +296,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .more:hover { color: var(--ink); }
 .more-up { margin: 0 0 6px; border-top: 0; border-bottom: 1px solid var(--line); }
+
+/* light/dark switch next to IS | EN */
+.theme-btn {
+  width: 38px; height: 38px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink);
+}
+.theme-btn:hover { border-color: var(--muted); }
+.theme-icon { display: grid; animation: theme-turn 0.35s ease-out; }
+@keyframes theme-turn { from { transform: rotate(-60deg) scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .theme-icon { animation: none; } }
+/* on narrow phones the header has no room for the small tags; live status also shows in the countdown card */
+@media (max-width: 420px) { .tag { display: none; } }
+
+/* pinned lines on the start screen: one row per line, inside a yellow card */
+.pin-card { background: var(--accent); color: var(--accent-ink); border-radius: calc(var(--radius) + 4px); padding: 12px 10px 6px 16px; margin-bottom: 14px; }
+.pin-label { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.pin-list { list-style: none; margin: 0; padding: 0; }
+.pin-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid color-mix(in srgb, var(--accent-ink) 18%, transparent); }
+.pin-row:first-child { border-top: 0; }
+.pin-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 0; min-height: 48px;
+  border: 0; background: none; color: inherit; text-align: left;
+}
+.pin-where { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+.pin-stop { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.pin-to { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pin-count { display: flex; align-items: baseline; gap: 4px; flex: none; font-variant-numeric: tabular-nums; }
+.pin-num { font-size: 22px; font-weight: 700; line-height: 1; }
+.pin-unit { font-size: 13px; font-weight: 600; }
+.pin-none { font-size: 13px; opacity: 0.75; }
+.pin-unpin {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0.6;
+}
+.pin-unpin:hover { opacity: 1; background: color-mix(in srgb, var(--accent-ink) 12%, transparent); }
