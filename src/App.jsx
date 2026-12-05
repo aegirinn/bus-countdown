@@ -282,6 +282,7 @@ function PinRow({ pin, onOpen, onUnpin, onGone }) {
   const next = (data?.arrivals || []).find((a) => (!pin.to || a.headsign === pin.to) && a.expected > now - 15_000);
   const line = pin.routeInfo || (next && (pin.lines || []).find((l) => l.id === next.routeId));
   const cd = next && countdown(next.expected - now, t);
+  const late = next?.live ? Math.round((next.expected - next.scheduled) / 60_000) : 0; // minutes off schedule
   const label = `${pin.stopName}${pin.to ? ` → ${pin.to}` : ''}`;
 
   return (
@@ -301,6 +302,12 @@ function PinRow({ pin, onOpen, onUnpin, onGone }) {
           {!data ? '…' : next ? (
             <>
               <span className="pin-num">{cd.big}</span>
+              {late !== 0 && (
+                <span className="pin-late" title={late > 0 ? t.late(late) : t.early(-late)}>
+                  ({late > 0 ? '+' : '−'}
+                  {Math.abs(late)})
+                </span>
+              )}
               {cd.unit && <span className="pin-unit">{cd.unit}</span>}
             </>
           ) : (
