@@ -23,7 +23,7 @@ function countdown(diffMs, t) {
   const m = Math.round(s / 60);
   if (m < 60) return { big: String(m), unit: t.min };
   const h = Math.floor(m / 60);
-  return { big: `${h} ${t.hour} ${m % 60}`, unit: t.min };
+  return { big: `${h}:${String(m % 60).padStart(2, '0')}`, unit: t.hour }; // e.g. "5:56 klst", fits on one line
 }
 
 function short(diffMs, t) {
@@ -654,14 +654,6 @@ function Board({ stop, route, to, setSel, onBack, pins, setPins, realtime }) {
         )}
       </section>
 
-      {route && next && (
-        <RouteStops
-          bus={next}
-          route={routesById[next.routeId]}
-          onOpenStop={(key) => setSel({ stop: key, route, to: null })}
-        />
-      )}
-
       <section className="hero" aria-live="polite">
         {error && !data && <p className="error">{error}</p>}
         {!data && !error && <p className="muted">{t.loading}</p>}
@@ -742,6 +734,15 @@ function Board({ stop, route, to, setSel, onBack, pins, setPins, realtime }) {
           </>
         )}
       </section>
+
+      {/* the scrollable path of the bus, under the countdown card */}
+      {route && next && (
+        <RouteStops
+          bus={next}
+          route={routesById[next.routeId]}
+          onOpenStop={(key) => setSel({ stop: key, route, to: null })}
+        />
+      )}
 
       {later.length > 0 && (
         <section className="panel">
